@@ -80,6 +80,16 @@ Statuses: `new`, `queued_review`, `needs_contact`, `deferred_cap`, `failed`,
 `approved`, `rejected`, `sent`. Transitions are enforced in `tracker.py`. The
 same posting can exist independently in two domains.
 
+## Offline demo
+
+`docs/index.html` is a static offline replay of the sample pipeline and review
+queue: sample jobs only, no network, no LLM, and no sending. It shows
+`queued_review`, `needs_contact` with a guessed address that can never be
+approved, and `deferred_cap`, lets you approve or reject in the browser, and
+its send-approved dry run sends 0 drafts. Open the file locally, or serve the
+`docs` folder with any static file server. Validate the demo data against the
+sample pipeline with `node tools/validate-demo.js`.
+
 ## Configuration
 
 Domains live in `config.py`: id, active flag, keywords, location, resume path,

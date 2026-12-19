@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwerty Job Agent - Offline Demo</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#17202a}
+main{max-width:880px;margin:0 auto;padding:32px 20px 56px}
+h1{margin:0 0 8px;font-size:32px}
+.sub{color:#4b5563;line-height:1.55}
+.panel{background:#fff;border:1px solid #d9dee6;border-radius:14px;padding:20px;margin:18px 0}
+button{background:#17202a;color:#fff;border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-size:15px}
+button.secondary{background:#e8ecf1;color:#17202a}
+button:disabled{opacity:.45;cursor:not-allowed}
+.card{border:1px solid #d9dee6;border-radius:12px;padding:16px;margin:12px 0;background:#fbfcfd}
+.badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;background:#e8ecf1}
+.queued_review{background:#d9f2e3}.needs_contact{background:#fdeec9}.deferred_cap{background:#e3e8fd}
+.approved{background:#bfe8cc}.rejected{background:#f6d5d5}
+.meta{color:#4b5563;font-size:14px;line-height:1.6}
+pre{background:#17202a;color:#eef2f6;border-radius:12px;padding:16px;overflow:auto;line-height:1.55}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+code{background:#eef1f5;border-radius:5px;padding:1px 5px}
+</style>
+</head>
+<body>
+<main>
+<h1>Qwerty Job Agent</h1>
+<p class="sub">Offline demo of the review-first pipeline. Sample jobs only: no network, no LLM, no sending. Nothing here leaves your browser, and guessed addresses are never sendable.</p>
+<div class="panel">
+<button id="qwertyRun" type="button">Run offline demo</button>
+<button id="qwertyReset" class="secondary" type="button">Reset</button>
+<p class="meta" id="qwertySummary">Daily draft cap for this demo: 2. Domain: ai_engineer.</p>
+<div id="qwertyQueue"></div>
+<div class="row">
+<button id="qwertySend" class="secondary" type="button" disabled>Send approved (dry run)</button>
+</div>
+<p class="meta" id="qwertySendResult"></p>
+</div>
+<div class="panel">
+<h2>Command cheat sheet</h2>
+<pre>python3 main.py --demo
+python3 main.py review
+python3 main.py approve JOB_ID DOMAIN
+python3 main.py reject JOB_ID DOMAIN
+python3 main.py send-approved
+python3 main.py check-replies
+python3 -m unittest discover -s tests -v</pre>
+<p class="meta">Live search uses public job APIs per domain in <code>config.py</code>. A draft can be sent only after tracker approval, only to a hiring address printed in the posting, and only within the daily caps.</p>
+</div>
+</main>
+<script>
+(function () {
+  var qwertyJobs = [
+    { id: "demo_1", title: "AI Engineer", company: "Example Labs", status: "queued_review", contact: "hiring@examplelabs.example", confidence: "from_posting", note: "draft ready for your approval", sendable: true },
+    { id: "demo_2", title: "Machine Learning Engineer", company: "Acme Pvt Ltd", status: "needs_contact", contact: "careers@acme.com", confidence: "guessed", note: "Unverified guess - confirm a real contact or use the apply link. Never auto-send.", sendable: false },
+    { id: "demo_3", title: "LLM Engineer", company: "Third Co", status: "deferred_cap", contact: "none", confidence: "n/a", note: "daily draft cap reached; retry tomorrow", sendable: false }
+  ];
+  var qwertyState = [];
+  var qwertyQueueEl = document.getElementById("qwertyQueue");
+  var qwertySummaryEl = document.getElementById("qwertySummary");
+  var qwertySendEl = document.getElementById("qwertySend");
+  var qwertySendResultEl = document.getElementById("qwertySendResult");
+  function qwertyRender() {
+    qwertyQueueEl.innerHTML = "";
+    qwertyState.forEach(function (qwertyJob, qwertyIndex) {
+      var qwertyCard = document.createElement("div");
+      qwertyCard.className = "card";
+      var qwertyTitle = document.createElement("h3");
+      qwertyTitle.textContent = qwertyJob.title + " @ " + qwertyJob.company;
+      var qwertyBadge = document.createElement("span");
+      qwertyBadge.className = "badge " + qwertyJob.status;
+      qwertyBadge.textContent = qwertyJob.status;
+      var qwertyMeta = document.createElement("p");
+      qwertyMeta.className = "meta";
+      qwertyMeta.textContent = "Job: " + qwertyJob.id + " - Domain: ai_engineer - Contact: " + qwertyJob.contact + " (" + qwertyJob.confidence + ") - " + qwertyJob.note;
+      qwertyCard.appendChild(qwertyTitle);
+      qwertyCard.appendChild(qwertyBadge);
+      qwertyCard.appendChild(qwertyMeta);
+      if (qwertyJob.status === "queued_review" || qwertyJob.status === "needs_contact") {
+        var qwertyRow = document.createElement("div");
+        qwertyRow.className = "row";
+        var qwertyApprove = document.createElement("button");
+        qwertyApprove.type = "button";
+        qwertyApprove.textContent = "Approve";
+        qwertyApprove.disabled = !qwertyJob.sendable;
+        qwertyApprove.title = qwertyJob.sendable ? "" : "Only a verified hiring address from the posting can be approved";
+        qwertyApprove.addEventListener("click", function () {
+          qwertyState[qwertyIndex].status = "approved";
+          qwertyState[qwertyIndex].note = "approved in the tracker; nothing sent yet";
+          qwertyRender();
+        });
+        var qwertyReject = document.createElement("button");
+        qwertyReject.type = "button";
+        qwertyReject.className = "secondary";
+        qwertyReject.textContent = "Reject";
+        qwertyReject.addEventListener("click", function () {
+          qwertyState[qwertyIndex].status = "rejected";
+          qwertyState[qwertyIndex].note = "rejected; draft closed";
+          qwertyRender();
+        });
+        qwertyRow.appendChild(qwertyApprove);
+        qwertyRow.appendChild(qwertyReject);
+        qwertyCard.appendChild(qwertyRow);
+      }
+      qwertyQueueEl.appendChild(qwertyCard);
+    });
+    var qwertyApproved = qwertyState.filter(function (qwertyJob) { return qwertyJob.status === "approved"; }).length;
+    qwertySendEl.disabled = qwertyApproved === 0;
+    if (qwertyState.length) {
+      qwertySummaryEl.textContent = "Review queue: " + qwertyState.length + " item(s). Nothing sent. Approved: " + qwertyApproved + ".";
+    }
+  }
+  document.getElementById("qwertyRun").addEventListener("click", function () {
+    qwertyState = qwertyJobs.map(function (qwertyJob) { return Object.assign({}, qwertyJob); });
+    qwertySendResultEl.textContent = "";
+    qwertyRender();
+  });
+  document.getElementById("qwertyReset").addEventListener("click", function () {
+    qwertyState = [];
+    qwertySummaryEl.textContent = "Daily draft cap for this demo: 2. Domain: ai_engineer.";
+    qwertySendResultEl.textContent = "";
+    qwertyRender();
+  });
+  qwertySendEl.addEventListener("click", function () {
+    qwertySendResultEl.textContent = "Dry run: Gmail credentials are not set in this browser demo, so 0 drafts were sent and nothing was marked sent.";
+  });
+})();
+</script>
+</body>
+</html>
