@@ -1,0 +1,22 @@
+[Replace with your real AI Engineer–focused resume content.]
+
+NAME: Your Name
+TARGET TITLE: AI Engineer / Machine Learning Engineer
+
+SUMMARY:
+2-3 sentences framed around ML/AI experience.
+
+SKILLS:
+- Python, PyTorch/TensorFlow
+- LLM fine-tuning / prompt engineering
+- Add your real skills here
+
+EXPERIENCE:
+Company — Role (Start – End)
+- Achievement relevant to AI/ML
+
+EDUCATION:
+Degree, Institution, Year
+
+CONTACT:
+email | phone | portfolio/GitHub

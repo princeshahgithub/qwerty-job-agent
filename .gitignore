@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+data/*.db
+data/review_queue.*
+data/run.log
+# Real resumes stay local; only the shipped examples are tracked.
+data/resumes/*
+!data/resumes/*.example.txt

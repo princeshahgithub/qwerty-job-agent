@@ -1,0 +1,22 @@
+[Replace with your real Data Analyst–focused resume content, or delete this
+domain from config.py's DOMAINS list if you don't need it.]
+
+NAME: Your Name
+TARGET TITLE: Data Analyst / Business Analyst
+
+SUMMARY:
+2-3 sentences framed around analytics experience.
+
+SKILLS:
+- SQL, Excel, Power BI/Tableau
+- Add your real skills here
+
+EXPERIENCE:
+Company — Role (Start – End)
+- Achievement relevant to analytics
+
+EDUCATION:
+Degree, Institution, Year
+
+CONTACT:
+email | phone | portfolio

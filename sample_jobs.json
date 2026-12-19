@@ -1,0 +1,26 @@
+[
+  {
+    "job_id": "demo_1",
+    "title": "AI Engineer",
+    "company": "Example Labs",
+    "source": "demo",
+    "url": "https://example.com/jobs/1",
+    "description": "Build LLM features. Apply: hiring@examplelabs.example"
+  },
+  {
+    "job_id": "demo_2",
+    "title": "Machine Learning Engineer",
+    "company": "Acme Pvt Ltd",
+    "source": "demo",
+    "url": "https://example.com/jobs/2",
+    "description": "ML role, no contact email in posting."
+  },
+  {
+    "job_id": "demo_3",
+    "title": "LLM Engineer",
+    "company": "Third Co",
+    "source": "demo",
+    "url": "https://example.com/jobs/3",
+    "description": "LLM role that should be deferred by the demo cap of 2."
+  }
+]

@@ -1,0 +1,22 @@
+[Replace with your real Cybersecurity–focused resume content.]
+
+NAME: Your Name
+TARGET TITLE: Cybersecurity Analyst / Security Engineer
+
+SUMMARY:
+2-3 sentences framed around security experience/certifications.
+
+SKILLS:
+- SIEM tools, network security, incident response
+- Certifications (e.g. Security+, CEH) if applicable
+- Add your real skills here
+
+EXPERIENCE:
+Company — Role (Start – End)
+- Achievement relevant to security
+
+EDUCATION:
+Degree, Institution, Year
+
+CONTACT:
+email | phone | portfolio/GitHub
