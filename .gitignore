@@ -7,5 +7,14 @@ __pycache__/
 data/*.db
 data/review_queue.*
 data/run.log
+# Real resumes stay local; only the shipped examples are tracked.
 data/resumes/*
 !data/resumes/*.example.txt
+
+# Local-only design docs and personal profile (Cherry chose not to push these)
+WORKFLOW.md
+docs/workflow.png
+MY_PROFILE.local.md
+config_local.py
+*.local.txt
+MY_PROFILE.draft.md
