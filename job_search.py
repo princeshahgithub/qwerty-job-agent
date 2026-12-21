@@ -1,55 +1,18 @@
-import html
-import re
-from datetime import datetime, timedelta, timezone
+"""Fetches job postings from free, ban-risk-free public APIs.
+No scraping, no login sessions -> nothing here can get an account banned.
+"""
 
 import requests
 
 from config import (
-    ADZUNA_APP_ID,
-    ADZUNA_APP_KEY,
-    ADZUNA_COUNTRY,
-    DAYS_BACK,
     MAX_RESULTS_PER_SOURCE,
-    USE_ADZUNA,
-    USE_REMOTEOK,
-    USE_REMOTIVE,
+    ADZUNA_APP_ID, ADZUNA_APP_KEY, ADZUNA_COUNTRY,
+    USE_REMOTIVE, USE_REMOTEOK, USE_ADZUNA,
 )
 
 
-def strip_html(text):
-    text = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", text or "")
-    text = re.sub(r"(?s)<[^>]+>", " ", text)
-    return re.sub(r"\s+", " ", html.unescape(text)).strip()
-
-
-def _recent(value, days_back=DAYS_BACK):
-    if not value:
-        return True
-    try:
-        if isinstance(value, (int, float)):
-            posted = datetime.fromtimestamp(value, tz=timezone.utc)
-        else:
-            posted = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            if posted.tzinfo is None:
-                posted = posted.replace(tzinfo=timezone.utc)
-    except (ValueError, OverflowError, OSError):
-        return True
-    return posted >= datetime.now(timezone.utc) - timedelta(days=days_back)
-
-
-def _job(job_id, title, company, location, description, url, source):
-    return {
-        "job_id": job_id,
-        "title": strip_html(title),
-        "company": strip_html(company) or "Unknown",
-        "location": strip_html(location),
-        "description": strip_html(description),
-        "url": url or "",
-        "source": source,
-    }
-
-
-def fetch_adzuna(keyword, location):
+def fetch_adzuna(keyword: str, location: str):
+    """https://developer.adzuna.com/ - free tier, no card needed."""
     if not (USE_ADZUNA and ADZUNA_APP_ID and ADZUNA_APP_KEY):
         return []
     url = f"https://api.adzuna.com/v1/api/jobs/{ADZUNA_COUNTRY}/search/1"
@@ -59,113 +22,108 @@ def fetch_adzuna(keyword, location):
         "what": keyword,
         "where": location,
         "results_per_page": MAX_RESULTS_PER_SOURCE,
-        "max_days_old": DAYS_BACK,
         "content-type": "application/json",
     }
     try:
-        response = requests.get(url, params=params, timeout=15)
-        response.raise_for_status()
-        results = response.json().get("results", [])
-    except (requests.RequestException, ValueError) as error:
-        print(f"[Adzuna] error: {error}")
+        r = requests.get(url, params=params, timeout=15)
+        r.raise_for_status()
+        results = r.json().get("results", [])
+    except requests.RequestException as e:
+        print(f"[Adzuna] error: {e}")
         return []
-    return [
-        _job(
-            f"adzuna_{item.get('id')}",
-            item.get("title", ""),
-            (item.get("company") or {}).get("display_name", "Unknown"),
-            (item.get("location") or {}).get("display_name", ""),
-            item.get("description", ""),
-            item.get("redirect_url", ""),
-            "adzuna",
-        )
-        for item in results if _recent(item.get("created"))
-    ]
+
+    jobs = []
+    for j in results:
+        jobs.append({
+            "job_id": f"adzuna_{j.get('id')}",
+            "title": j.get("title", "").strip(),
+            "company": (j.get("company") or {}).get("display_name", "Unknown"),
+            "location": (j.get("location") or {}).get("display_name", ""),
+            "description": j.get("description", ""),
+            "url": j.get("redirect_url", ""),
+            "source": "adzuna",
+        })
+    return jobs
 
 
-def fetch_remotive(keyword):
+def fetch_remotive(keyword: str):
+    """https://remotive.com/api/remote-jobs - fully public, no key needed."""
     if not USE_REMOTIVE:
         return []
+    url = "https://remotive.com/api/remote-jobs"
     try:
-        response = requests.get(
-            "https://remotive.com/api/remote-jobs",
-            params={"search": keyword},
-            timeout=15,
-        )
-        response.raise_for_status()
-        results = response.json().get("jobs", [])[:MAX_RESULTS_PER_SOURCE]
-    except (requests.RequestException, ValueError) as error:
-        print(f"[Remotive] error: {error}")
+        r = requests.get(url, params={"search": keyword}, timeout=15)
+        r.raise_for_status()
+        results = r.json().get("jobs", [])[:MAX_RESULTS_PER_SOURCE]
+    except requests.RequestException as e:
+        print(f"[Remotive] error: {e}")
         return []
-    return [
-        _job(
-            f"remotive_{item.get('id')}",
-            item.get("title", ""),
-            item.get("company_name", "Unknown"),
-            item.get("candidate_required_location", "Remote"),
-            item.get("description", ""),
-            item.get("url", ""),
-            "remotive",
-        )
-        for item in results if _recent(item.get("publication_date"))
-    ]
+
+    jobs = []
+    for j in results:
+        jobs.append({
+            "job_id": f"remotive_{j.get('id')}",
+            "title": j.get("title", "").strip(),
+            "company": j.get("company_name", "Unknown"),
+            "location": j.get("candidate_required_location", "Remote"),
+            "description": j.get("description", ""),
+            "url": j.get("url", ""),
+            "source": "remotive",
+        })
+    return jobs
 
 
-def _keyword_matches(keyword, title, tags):
-    words = [word for word in re.findall(r"[a-z0-9+#]+", keyword.lower()) if len(word) > 1]
-    haystack = f"{title} {' '.join(tags or [])}".lower()
-    return bool(words) and all(word in haystack for word in words)
-
-
-def fetch_remoteok(keyword):
+def fetch_remoteok(keyword: str):
+    """https://remoteok.com/api - public JSON, no key needed."""
     if not USE_REMOTEOK:
         return []
+    url = "https://remoteok.com/api"
+    headers = {"User-Agent": "Mozilla/5.0 (job-search-agent)"}
     try:
-        response = requests.get(
-            "https://remoteok.com/api",
-            headers={"User-Agent": "Mozilla/5.0 (job-search-agent)"},
-            timeout=15,
-        )
-        response.raise_for_status()
-        results = response.json()
-    except (requests.RequestException, ValueError) as error:
-        print(f"[RemoteOK] error: {error}")
+        r = requests.get(url, headers=headers, timeout=15)
+        r.raise_for_status()
+        results = r.json()
+    except requests.RequestException as e:
+        print(f"[RemoteOK] error: {e}")
         return []
+
+    keyword_lower = keyword.lower()
     jobs = []
-    for item in results:
-        if not isinstance(item, dict) or "id" not in item:
+    for j in results:
+        if not isinstance(j, dict) or "id" not in j:
+            continue  # first item is a metadata blob, skip it
+        title = j.get("position", "")
+        if keyword_lower not in title.lower() and keyword_lower not in (j.get("tags") or []):
             continue
-        if not _recent(item.get("date") or item.get("epoch")):
-            continue
-        title = item.get("position", "")
-        if not _keyword_matches(keyword, title, item.get("tags") or []):
-            continue
-        jobs.append(_job(
-            f"remoteok_{item.get('id')}",
-            title,
-            item.get("company", "Unknown"),
-            item.get("location", "Remote"),
-            item.get("description", ""),
-            item.get("url", ""),
-            "remoteok",
-        ))
+        jobs.append({
+            "job_id": f"remoteok_{j.get('id')}",
+            "title": title,
+            "company": j.get("company", "Unknown"),
+            "location": j.get("location", "Remote"),
+            "description": j.get("description", ""),
+            "url": j.get("url", ""),
+            "source": "remoteok",
+        })
         if len(jobs) >= MAX_RESULTS_PER_SOURCE:
             break
     return jobs
 
 
-def search_jobs_for_domain(domain):
+def search_jobs_for_domain(domain: dict):
+    """Runs the search for ONE domain's sub-agent using its own keywords/location."""
     all_jobs = []
     location = domain.get("location", "")
-    for keyword in domain["keywords"]:
-        all_jobs += fetch_adzuna(keyword, location)
-        all_jobs += fetch_remotive(keyword)
-        all_jobs += fetch_remoteok(keyword)
+    for kw in domain["keywords"]:
+        all_jobs += fetch_adzuna(kw, location)
+        all_jobs += fetch_remotive(kw)
+        all_jobs += fetch_remoteok(kw)
+
+    # de-dupe within this run by job_id, tag each job with its owning domain
     seen = set()
     unique = []
-    for job in all_jobs:
-        if job["job_id"] not in seen:
-            seen.add(job["job_id"])
-            job["domain"] = domain["id"]
-            unique.append(job)
+    for j in all_jobs:
+        if j["job_id"] not in seen:
+            seen.add(j["job_id"])
+            j["domain"] = domain["id"]
+            unique.append(j)
     return unique

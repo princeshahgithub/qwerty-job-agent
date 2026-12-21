@@ -1,130 +1,112 @@
-# Qwerty Job Agent
+# Daily Job Search + Outreach Agent
 
-Review-first daily job search and outreach agent. It searches public job APIs,
-ranks postings per domain, drafts a tailored summary and cold email, and writes
-drafts to a review queue. Nothing sends automatically. A draft can be sent only
-after you approve it in the tracker, only to a hiring address printed in the
-posting, and only within the daily caps.
+> **v2 safety defaults:** `REVIEW_ONLY=True` and `ALLOW_GUESSED_EMAILS=False`.
+> Nothing is sent automatically, and guessed `careers@…` addresses are never
+> sendable. Drafts land in `data/review_queue.md` for your approval first.
+> Try the offline demo with `python3 main.py --demo`, and run tests with
+> `python3 -m unittest discover -s tests -v`. See `CHANGES_V2.md`.
+>
+> The resumes in `data/resumes/*.example.txt` are placeholders. Copy one to
+> a non-example `.txt` name for your real resume — real resumes are
+> git-ignored so they are not pushed by accident.
 
-Safety defaults: `REVIEW_ONLY=True` and `ALLOW_GUESSED_EMAILS=False`. Guessed
-`careers@` addresses are suggestions only and are never sendable. There is no
-scraping and no logged-in job-board session. Gmail sending still carries normal
-deliverability and account-reputation risk, so keep caps low and review drafts.
+A free, self-hosted pipeline that runs on your own PC:
+1. Searches free job APIs (Adzuna, Remotive, RemoteOK) daily — no scraping,
+   no logged-in sessions on LinkedIn/Indeed/Naukri, so **no account-ban risk**.
+2. Tailors your resume summary + a cold email per job using a free local LLM
+   (Ollama) or Anthropic's API.
+3. Sends the email via your Gmail account.
+4. Checks for replies and alerts you on Telegram.
 
-The shipped resumes in `data/resumes/*.example.txt` are placeholders. Live
-drafting refuses placeholder resumes. Copy an example to a non-example `.txt`
-name, fill in real experience, and point the domain at it in `config.py`. Real
-resumes are git-ignored. If you select Anthropic, resume and job text are sent
-to that cloud API; Ollama keeps drafting local.
-
-## Install
+## 1. Install
 
 ```bash
-cd qwerty-job-agent
+cd job-agent
 python3 -m venv venv
-source venv/bin/activate
+source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
 ```
 
-Windows activation: `venv\Scripts\activate`. Put every secret in `.env` or the
-environment. Never edit secrets into `config.py`; this repository is public.
-`.env` is loaded automatically and existing environment variables win.
+## 2. Set up your domains (sub-agents)
 
-## Command cheat sheet
+Each domain in `config.py`'s `DOMAINS` list is an independent sub-agent: its
+own search keywords, its own resume, its own daily email quota. Ships with
+`ai_engineer`, `cybersecurity`, and `data_analyst` as examples.
 
-| Command | What it does |
-|---|---|
-| `python3 main.py --demo` | Offline sample jobs, no network, no LLM, no sending |
-| `python3 main.py demo` | Same offline demo |
-| `python3 main.py search` | Live search, rank, draft, export review queue |
-| `python3 main.py` | Same live search |
-| `python3 main.py review` | List queued drafts and export `data/review_queue.md` and `.json` |
-| `python3 main.py approve JOB_ID DOMAIN` | Approve one queued draft with a verified posting contact |
-| `python3 main.py reject JOB_ID DOMAIN` | Reject one queued draft |
-| `python3 main.py send-approved` | Send tracker-approved drafts only, within caps |
-| `python3 main.py send-approved --job-id JOB_ID --domain DOMAIN` | Send one specific approved draft |
-| `python3 main.py check-replies` | Poll Gmail IMAP for replies and alert |
-| `python3 reply_checker.py` | Same reply check |
-| `python3 -m unittest discover -s tests -v` | Offline test suite with mocks |
-| `python3 main.py --help` | Command help |
+- **Fill in each resume**: copy an example in `data/resumes/` to a real `.txt` resume (one per domain)
+  with real experience relevant to that field.
+- **Add a domain**: copy one of the dicts in `DOMAINS`, give it a new `id`,
+  keywords, and a new resume file path in `data/resumes/`.
+- **Remove/pause a domain**: delete its dict, or just set `"active": False`.
 
-Find one specific draft with `python3 main.py review`, then approve it by the
-printed job id and domain. The same id and domain appear in
-`data/review_queue.md` and `data/review_queue.json`.
+The LLM only rewrites the *summary/framing* per job — it's instructed not to
+invent skills, but you should still **review every email before this runs
+unattended** for the first week or two, especially for a new domain.
 
-## How a trade through the pipeline works
+## 3. Get free credentials
 
-1. Search Adzuna, Remotive, and RemoteOK per active domain in `config.py`.
-   `DAYS_BACK` limits posting age where the source provides dates.
-2. Rank by keyword match. Daily draft caps are checked before any LLM call;
-   capped jobs become `deferred_cap` and stay eligible tomorrow.
-3. Find a contact. Only a hiring address printed in the posting, such as
-   `careers@`, `hr@`, `jobs@`, `recruiting@`, `talent@`, `apply@`, or
-   `hiring@`, is sendable. Support, privacy, sales, and similar addresses are
-   not treated as hiring contacts. A guessed address is never sendable.
-4. Draft with Ollama or Anthropic. LLM JSON is schema-validated; invalid output
-   falls back to a plain draft. Posting and resume text are delimited as
-   untrusted data in the prompt.
-5. Review the queue. `approve` moves `queued_review` to `approved` only when
-   the tracker holds a verified posting contact. `reject` closes the draft.
-6. `send-approved` re-reads approval, contact confidence, recipient, and
-   subject from the tracker, validates them against header injection, enforces
-   per-domain and global daily send caps, and only then uses Gmail SMTP. With
-   Gmail credentials unset it prints a dry run and marks nothing sent.
-7. `check-replies` matches replies by Message-ID references, skips
-   auto-responders by reply subject and body, alerts first, and only then
-   marks the thread replied.
+| Service | Why | Cost | Link |
+|---|---|---|---|
+| Adzuna | Job search API | Free | https://developer.adzuna.com/ |
+| Gmail App Password | Sending email | Free | Google Account → Security → 2-Step Verification → App Passwords |
+| Ollama | Local free LLM (skip if using Anthropic) | Free | https://ollama.com then `ollama pull llama3.1:8b` |
+| Telegram Bot | Reply alerts | Free | Message @BotFather on Telegram to create a bot + get chat ID |
 
-Statuses: `new`, `queued_review`, `needs_contact`, `deferred_cap`, `failed`,
-`approved`, `rejected`, `sent`. Transitions are enforced in `tracker.py`. The
-same posting can exist independently in two domains.
-
-## Offline demo
-
-`docs/index.html` is a static offline replay of the sample pipeline and review
-queue: sample jobs only, no network, no LLM, and no sending. It shows
-`queued_review`, `needs_contact` with a guessed address that can never be
-approved, and `deferred_cap`, lets you approve or reject in the browser, and
-its send-approved dry run sends 0 drafts. Open the file locally, or serve the
-`docs` folder with any static file server. Validate the demo data against the
-sample pipeline with `node tools/validate-demo.js`.
-
-## Configuration
-
-Domains live in `config.py`: id, active flag, keywords, location, resume path,
-and daily email cap. Ships with `ai_engineer`, `cybersecurity`, and
-`data_analyst` examples around Surat, India.
-
-Environment variables are listed in `.env.example`: Adzuna keys and country,
-`DAYS_BACK`, LLM provider and models, Gmail address and App Password, sender
-name, global cap, alert method, Telegram token and chat id, and
-`JOB_AGENT_TZ`. Verify `ANTHROPIC_MODEL` against your Anthropic account before
-selecting that provider. Invalid timezone, days-back, and global cap values
-fail fast with a clear error.
-
-Credentials: Adzuna from developer.adzuna.com, Gmail App Password from Google
-Account security settings after 2-Step Verification, Ollama from ollama.com
-then `ollama pull llama3.1:8b`, Telegram bot from BotFather.
-
-## Schedule
-
-Linux or Mac cron example:
+Set these as environment variables (or edit `config.py` directly — simpler for solo use):
 
 ```bash
-0 9 * * * cd /path/to/qwerty-job-agent && venv/bin/python main.py search >> data/run.log 2>&1
-0 15 * * * cd /path/to/qwerty-job-agent && venv/bin/python main.py check-replies >> data/run.log 2>&1
+export ADZUNA_APP_ID="..."
+export ADZUNA_APP_KEY="..."
+export GMAIL_ADDRESS="you@gmail.com"
+export GMAIL_APP_PASSWORD="...16-char app password..."
+export TELEGRAM_BOT_TOKEN="..."
+export TELEGRAM_CHAT_ID="..."
 ```
 
-Scheduling search and reply checks does not approve or send anything. Sending
-stays a manual `send-approved` step after your review.
+## 4. Edit `config.py`
 
-## Limitations
+Set `JOB_KEYWORDS`, `JOB_LOCATION`, and `DAILY_EMAIL_CAP` (keep this low —
+10-20/day — to protect your Gmail sending reputation).
 
-- Email discovery is conservative. Many postings have no hiring address, and
-  those drafts wait as `needs_contact` instead of guessing a recipient.
-- Tailoring is text-only. No formatted resume attachment is generated yet.
-- Search quality depends on public API coverage and keyword matching.
-- Review every draft before approving, especially for a new domain. The LLM is
-  instructed not to invent experience, but only your review makes a draft true.
-- Keep sending volume low and varied to protect Gmail reputation.
+## 5. Test in dry-run first
+
+Leave `GMAIL_APP_PASSWORD` unset and run:
+
+```bash
+python main.py
+```
+
+It will print every email it *would* send instead of sending it. Check the
+output looks right before wiring up real sending.
+
+## 6. Schedule it daily
+
+**Linux/Mac (cron):**
+```bash
+crontab -e
+# add:
+0 9 * * * cd /path/to/job-agent && venv/bin/python main.py >> data/run.log 2>&1
+0 15 * * * cd /path/to/job-agent && venv/bin/python -c "from reply_checker import check_replies; check_replies()" >> data/run.log 2>&1
+```
+
+**Windows (Task Scheduler):**
+Create a Basic Task → Trigger: Daily → Action: start a program →
+`C:\path\to\job-agent\venv\Scripts\python.exe` with argument `main.py` and
+"Start in" set to the job-agent folder. Add a second task for `reply_checker.py`.
+
+## Known limitations (please read)
+
+- **Email discovery is a weak point.** `email_finder.py` guesses
+  `careers@company.com`-style addresses and only checks the website exists —
+  it does NOT verify the mailbox is real. Expect some bounces. For a better
+  hit rate, add Hunter.io (25 free searches/month) or manually curate emails
+  for companies you really want.
+- **Resume tailoring is text-only for now.** It rewrites a summary and drafts
+  an email; it doesn't yet generate a new formatted resume file. Once you
+  upload your real resume (docx/PDF), this can be extended to produce a
+  tailored resume attachment per job.
+- **Deliverability**: sending too many near-identical emails from one Gmail
+  account can trigger spam flags. Keep `DAILY_EMAIL_CAP` low, keep emails
+  genuinely varied, and warm up gradually.
+- **Review before scaling up.** Run in dry-run mode and read every drafted
+  email for the first couple weeks before trusting it to run fully unattended.
