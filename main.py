@@ -2,6 +2,9 @@
 Nothing is sent from this entry point while REVIEW_ONLY is True.
 Usage: python main.py          # live search, drafts to review queue
        python main.py --demo   # sample jobs, no network, no LLM, no sending
+       python main.py --target ai_engineer=20 --target cybersecurity=15
+       python main.py --india-ai 20 --india-software 15 --india-cyber 15
+Targets are user-defined at runtime; nothing is predefined in code.
 """
 import argparse, json, re, sys
 from pathlib import Path
@@ -39,7 +42,7 @@ def fallback_draft(job, domain=None):
     from config import SENDER_NAME
     return hr_email_draft(job, (domain or {}).get("id", ""), SENDER_NAME)
 
-def process_domain(domain, jobs, tailor):
+def process_domain(domain, jobs, tailor, global_cap=None):
     ranked=sorted(jobs, key=lambda j: score(j,domain), reverse=True)
     cap=domain.get("daily_email_cap",5)
     made=0
@@ -53,7 +56,7 @@ def process_domain(domain, jobs, tailor):
         if status not in ELIGIBLE:
             print(f"[{domain['id']}] skip ({status}): {job.get('title')}"); continue
         # Cap BEFORE any LLM call, counting drafts already queued today.
-        if drafts_today(domain["id"]) >= cap or drafts_today() >= GLOBAL_DAILY_EMAIL_CAP:
+        if drafts_today(domain["id"]) >= cap or drafts_today() >= (GLOBAL_DAILY_EMAIL_CAP if global_cap is None else global_cap):
             set_status(job["job_id"],"deferred_cap","daily draft cap reached; retry tomorrow")
             print(f"[{domain['id']}] deferred (cap): {job.get('title')}"); continue
         try:
@@ -90,17 +93,62 @@ def export_queue():
     (out.with_suffix(".json")).write_text(json.dumps(rows,indent=2),encoding="utf-8")
     return out, len(rows)
 
+
+ALIASES={"ai":"ai_engineer","india-ai":"ai_engineer","software":"software_engineering",
+ "india-software":"software_engineering","cyber":"cybersecurity","india-cyber":"cybersecurity",
+ "ba":"business_analyst","qa":"qa_automation","bd":"business_development"}
+def parse_targets(items):
+    """Parse user-defined targets like ai_engineer=20. No predefined values."""
+    out={}
+    for item in items or []:
+        if "=" not in item: raise ValueError(f"target must be name=number, got {item!r}")
+        name,value=item.split("=",1); name=ALIASES.get(name.strip(),name.strip())
+        n=int(value)
+        if n<0: raise ValueError("target cannot be negative")
+        out[name]=n
+    return out
+def apply_targets(domains, targets):
+    """Return copies of domains with daily cap = user target; 0 pauses domain."""
+    known={d["id"] for d in domains}; unknown=set(targets)-known
+    if unknown: raise ValueError(f"unknown target domain(s): {', '.join(sorted(unknown))}; known: {', '.join(sorted(known))}")
+    result=[]
+    for d in domains:
+        d=dict(d)
+        if d["id"] in targets:
+            d["daily_email_cap"]=targets[d["id"]]; d["active"]=targets[d["id"]]>0
+        result.append(d)
+    return result
+
 def main():
-    ap=argparse.ArgumentParser(); ap.add_argument("--demo",action="store_true"); a=ap.parse_args()
+    ap=argparse.ArgumentParser(description="Qwerty job agent. Targets are user-defined; pass --target name=number.")
+    ap.add_argument("--demo",action="store_true")
+    ap.add_argument("--target",action="append",default=[],metavar="NAME=N",help="user-defined daily target per domain, repeatable, e.g. --target ai_engineer=20")
+    for flag,domain_id in [("--india-ai","ai_engineer"),("--india-software","software_engineering"),("--india-cyber","cybersecurity"),("--ba","business_analyst"),("--qa","qa_automation"),("--bd","business_development")]:
+        ap.add_argument(flag,type=int,default=None,metavar="N",help=f"user-defined daily target for {domain_id}")
+    ap.add_argument("--global-cap",type=int,default=None,metavar="N",help="user-defined global daily cap; default is sum of targets when targets are given")
+    ap.add_argument("--region",action="append",default=[],metavar="NAME",help="region label for this run, repeatable (india, uk, us, dubai); recorded in output only")
+    a=ap.parse_args()
+    try:
+        targets=parse_targets(a.target)
+        for flag,domain_id in [("india_ai","ai_engineer"),("india_software","software_engineering"),("india_cyber","cybersecurity"),("ba","business_analyst"),("qa","qa_automation"),("bd","business_development")]:
+            v=getattr(a,flag)
+            if v is not None:
+                if v<0: raise ValueError("target cannot be negative")
+                targets[domain_id]=v
+        domains=apply_targets(DOMAINS,targets)
+    except ValueError as e:
+        ap.error(str(e))
+    global_cap=a.global_cap if a.global_cap is not None else (sum(targets.values()) if targets else None)
+    if targets: print(f"User-defined targets: {targets} global_cap={global_cap} regions={a.region or ['default']}")
     init_db()
     if a.demo:
         jobs=json.loads((BASE_DIR/"sample_jobs.json").read_text())
-        domain=dict(DOMAINS[0]); domain["daily_email_cap"]=2
-        process_domain(domain, jobs, lambda job,d: fallback_draft(job))
+        domain=dict(domains[0]); domain["daily_email_cap"]=targets.get(domain["id"],2)
+        process_domain(domain, jobs, lambda job,d: fallback_draft(job), global_cap)
     else:
         from job_search import search_jobs_for_domain
         from resume_tailor import tailor_for_job
-        for domain in [d for d in DOMAINS if d.get("active",True)]:
+        for domain in [d for d in domains if d.get("active",True)]:
             try:
                 jobs=search_jobs_for_domain(domain)
             except Exception as e:
@@ -110,7 +158,7 @@ def main():
                 if "Auto-draft fallback" in (draft.get("email_body") or ""):
                     return fallback_draft(job, d)
                 return draft
-            process_domain(domain, jobs, _tailor)
+            process_domain(domain, jobs, _tailor, global_cap)
     path,n=export_queue()
     print(f"\nReview queue: {n} item(s) -> {path}  (nothing sent)")
 
