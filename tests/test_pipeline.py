@@ -22,3 +22,18 @@ class T(unittest.TestCase):
     def test_posting_email_sendable(self):
         self.assertTrue(find_candidate_email("X","write to jobs@x.example")["sendable"])
 if __name__=="__main__": unittest.main()
+
+class UserDefinedTargets(unittest.TestCase):
+    def test_parse_and_apply_targets(self):
+        from main import parse_targets, apply_targets
+        targets = parse_targets(["ai_engineer=20", "india-cyber=0"])
+        self.assertEqual(targets, {"ai_engineer": 20, "cybersecurity": 0})
+        domains = apply_targets(
+            [{"id": "ai_engineer", "daily_email_cap": 5, "active": True},
+             {"id": "cybersecurity", "daily_email_cap": 5, "active": True}], targets)
+        self.assertEqual(domains[0]["daily_email_cap"], 20)
+        self.assertFalse(domains[1]["active"])  # 0 pauses, user-defined
+    def test_unknown_target_rejected(self):
+        from main import apply_targets
+        with self.assertRaises(ValueError):
+            apply_targets([{"id": "ai_engineer"}], {"nope": 1})

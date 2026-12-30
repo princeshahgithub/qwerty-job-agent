@@ -18,6 +18,22 @@ A free, self-hosted pipeline that runs on your own PC:
 3. Sends the email via your Gmail account.
 4. Checks for replies and alerts you on Telegram.
 
+
+## User-defined targets (no predefined targets)
+
+Targets are set by the user at runtime, never hardcoded:
+
+```bash
+python main.py --target ai_engineer=20 --target cybersecurity=15
+python main.py --india-ai 20 --india-software 15 --india-cyber 15 --ba 1 --qa 1 --bd 1
+python main.py --india-ai 0   # 0 pauses that domain for this run
+python main.py --target ai_engineer=20 --global-cap 25 --region india
+```
+
+When targets are given, the global daily cap defaults to their sum unless
+`--global-cap` is passed. Unknown domain names are rejected with the list of
+known domains.
+
 ## 1. Install
 
 ```bash
